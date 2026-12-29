@@ -1,5 +1,6 @@
 import type { AxiosInstance } from "axios";
 import { getDeviceId } from "@editor/license/licenseApi";
+import { getFingerprintSync } from "@editor/license/deviceFingerprint";
 import { getBrowserId } from "@editor/utils/browserIdentifier";
 
 export function setupApiInterceptors(client: AxiosInstance): void {
@@ -12,6 +13,11 @@ export function setupApiInterceptors(client: AxiosInstance): void {
       const deviceId = getDeviceId();
       if (deviceId) {
         config.headers["X-Device-Id"] = deviceId;
+      }
+      // 指纹优先于设备 ID：清 localStorage 后仍是同一台浏览器
+      const fp = getFingerprintSync();
+      if (fp) {
+        config.headers["X-Device-Fp"] = fp;
       }
       return config;
     },

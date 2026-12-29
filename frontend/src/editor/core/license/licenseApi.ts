@@ -10,6 +10,8 @@
  * 被算成几个新用户，试用额度形同虚设。
  */
 
+import { initFingerprint } from "./deviceFingerprint";
+
 const BASE = "/api/v1/license";
 const DEVICE_KEY = "stirling_zh_device_id";
 
@@ -52,10 +54,12 @@ export function getDeviceId(): string {
 async function call<T>(path: string, init?: RequestInit): Promise<T | null> {
   try {
     const deviceId = getDeviceId();
+    const fp = await initFingerprint();
     const res = await fetch(`${BASE}${path}`, {
       headers: {
         "Content-Type": "application/json",
         ...(deviceId ? { "X-Device-Id": deviceId } : {}),
+        ...(fp ? { "X-Device-Fp": fp } : {}),
       },
       ...init,
     });

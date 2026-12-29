@@ -29,9 +29,17 @@ public final class LicenseSubject {
     /**
      * 计次主体的原始标识。
      *
-     * <p>在线模式下用浏览器持久化的设备 ID（移动网络出口 IP 会漂移，按 IP 会把同一人算成多个新用户）； 设备 ID 缺失时回落到 IP。
+     * <p>在线模式优先用浏览器指纹（清 localStorage 不会换身份，同一浏览器仍算同一台设备）； 指纹缺失或格式不对
+     * 时回落到设备 ID，再回落到 IP。
      */
     public static String subjectSeed(HttpServletRequest req) {
+        String fp = req.getHeader("X-Device-Fp");
+        if (fp != null) {
+            fp = fp.trim().toLowerCase();
+            if (fp.matches("[0-9a-f]{16,64}")) {
+                return "fp:" + fp;
+            }
+        }
         String dev = req.getHeader("X-Device-Id");
         if (dev != null) {
             dev = dev.trim();
