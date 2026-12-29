@@ -29,6 +29,7 @@ import jakarta.servlet.http.HttpServletRequest;
 
 import lombok.RequiredArgsConstructor;
 
+import stirling.software.SPDF.license.LicenseGuardInterceptor;
 import stirling.software.common.model.ApplicationProperties;
 
 @Configuration
@@ -37,6 +38,7 @@ public class WebMvcConfig implements WebMvcConfigurer {
 
     private final EndpointInterceptor endpointInterceptor;
     private final PdfMetricsInterceptor pdfMetricsInterceptor;
+    private final LicenseGuardInterceptor licenseGuardInterceptor;
     private final ApplicationProperties applicationProperties;
 
     private static final Logger logger = LoggerFactory.getLogger(WebMvcConfig.class);
@@ -71,6 +73,7 @@ public class WebMvcConfig implements WebMvcConfigurer {
     public void addInterceptors(InterceptorRegistry registry) {
         registry.addInterceptor(endpointInterceptor);
         registry.addInterceptor(pdfMetricsInterceptor);
+        registry.addInterceptor(licenseGuardInterceptor).addPathPatterns("/api/v1/**");
     }
 
     @Override

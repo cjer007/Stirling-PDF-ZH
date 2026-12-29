@@ -5,6 +5,8 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.time.Duration;
 import java.util.Enumeration;
@@ -198,42 +200,126 @@ public class LicenseService {
 
     // ---------- 与授权服务通信 ----------
 
-    public Map<String, Object> checkin(String subject) {
-        return post("/api/checkin", Map.of("mid", subject, "host", hostName()));
+    public Map<String, Object> checkin(String subject, String clientIp) {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("mid", subject);
+        body.put("host", auditHost());
+        addClientIp(body, clientIp);
+        return post("/api/checkin", body);
     }
 
-    public Map<String, Object> consume(String subject, String feature) {
+    public Map<String, Object> consume(String subject, String feature, String clientIp) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("mid", subject);
         body.put("feature", feature == null ? "" : feature);
+        addClientIp(body, clientIp);
         return post("/api/consume", body);
     }
 
-    public Map<String, Object> redeem(String subject, String code) {
+    public Map<String, Object> redeem(String subject, String code, String clientIp) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("mid", subject);
         body.put("code", code == null ? "" : code.trim());
+        addClientIp(body, clientIp);
         return post("/api/redeem", body);
     }
 
-    public Map<String, Object> apply(String subject, String email) {
+    public Map<String, Object> apply(String subject, String email, String clientIp) {
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("mid", subject);
         body.put("email", email == null ? "" : email.trim());
-        body.put("host", hostName());
+        body.put("host", auditHost());
+        addClientIp(body, clientIp);
         return post("/api/apply", body);
+    }
+
+    /** 在线实例的“主机名”没有区分意义，统一记为 online，便于后台区分在线试用与桌面装机。 */
+    private static String auditHost() {
+        return ONLINE_MODE ? "online" : hostName();
+    }
+
+    /**
+     * 在线实例的请求由 VPS 自身发出，授权服务看到的来源 IP 恒为服务器地址。 真实访客 IP 由反代写在 X-Forwarded-For 里，这里随请求带上，服务端凭内部密钥采信。
+     */
+    private void addClientIp(Map<String, Object> body, String clientIp) {
+        if (ONLINE_MODE && clientIp != null && !clientIp.isBlank()) {
+            body.put("cip", clientIp.trim());
+        }
+    }
+
+    /** 与授权服务端约定的内部密钥：只有带这个头的请求，服务端才采信 body 里的 cip。 */
+    private static String internalKey() {
+        String k = System.getenv("STIRLING_LICENSE_KEY");
+        return k == null ? "" : k.trim();
+    }
+
+    private static Path paidMarkerPath() {
+        try {
+            return Path.of(
+                            stirling.software.common.configuration.InstallationPathConfig
+                                    .getSettingsPath())
+                    .resolveSibling(".license_paid");
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** 记住最近一次成功校验的付费状态。授权服务不可达时，已付费用户仍可使用。 */
+    private void rememberPaid(String subject, boolean paid) {
+        if (ONLINE_MODE || subject == null || subject.isBlank()) {
+            return;
+        }
+        try {
+            Path p = paidMarkerPath();
+            if (p == null) {
+                return;
+            }
+            if (paid) {
+                Files.writeString(p, subject, StandardCharsets.UTF_8);
+            } else {
+                Files.deleteIfExists(p);
+            }
+        } catch (Exception e) {
+            log.debug("写入付费状态缓存失败: {}", e.toString());
+        }
+    }
+
+    /**
+     * 这台机器上一次成功校验时是否为已付费。
+     *
+     * <p>仅桌面版有效；在线实例是多用户共用进程，不缓存单个用户的付费态。
+     */
+    public boolean isKnownPaid(String subject) {
+        if (ONLINE_MODE || subject == null) {
+            return false;
+        }
+        try {
+            Path p = paidMarkerPath();
+            if (p != null && Files.exists(p)) {
+                return subject.equals(Files.readString(p, StandardCharsets.UTF_8).trim());
+            }
+        } catch (Exception e) {
+            log.debug("读取付费状态缓存失败: {}", e.toString());
+        }
+        return false;
     }
 
     private Map<String, Object> post(String path, Map<String, Object> payload) {
         String json = toJson(payload);
         try {
-            HttpRequest req =
+            HttpRequest.Builder builder =
                     HttpRequest.newBuilder(URI.create(server() + path))
                             .timeout(REQUEST_TIMEOUT)
                             .header("Content-Type", "application/json")
                             .header("User-Agent", "Stirling-PDF-ZH")
-                            .POST(HttpRequest.BodyPublishers.ofString(json, StandardCharsets.UTF_8))
-                            .build();
+                            .POST(
+                                    HttpRequest.BodyPublishers.ofString(
+                                            json, StandardCharsets.UTF_8));
+            String key = internalKey();
+            if (ONLINE_MODE && !key.isEmpty()) {
+                builder.header("X-Internal-Key", key);
+            }
+            HttpRequest req = builder.build();
             HttpResponse<String> resp =
                     http.send(req, HttpResponse.BodyHandlers.ofString(StandardCharsets.UTF_8));
             if (resp.statusCode() / 100 != 2) {
@@ -246,6 +332,10 @@ public class LicenseService {
             }
             parsed.put("machine_code", payload.get("mid"));
             parsed.put("online_mode", ONLINE_MODE);
+            Object paidFlag = parsed.get("paid");
+            if (paidFlag instanceof Boolean) {
+                rememberPaid(String.valueOf(payload.get("mid")), (Boolean) paidFlag);
+            }
             return parsed;
         } catch (Exception e) {
             log.warn("连接授权服务失败：{}", e.toString());

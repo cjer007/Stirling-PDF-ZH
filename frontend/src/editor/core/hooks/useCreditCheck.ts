@@ -1,19 +1,21 @@
 /**
- * 工具执行前的试用扣减检查。
+ * 工具执行前的试用状态预检。
  *
- * 真正的计数在服务端（lic.cjers.top），这里只是把 useToolOperation 的统一入口
- * 接到 /api/v1/license/consume 上：返回非 null 就拦下这次操作并提示。
+ * 真正的扣减在服务端（LicenseGuardInterceptor）——请求进入 PDF 工具控制器前统一扣一次，
+ * 直接调 API 也绕不过。这里只查状态：次数用完就提前弹窗，不必等请求打回来。
  *
- * 拿不到授权状态（断网、服务端故障）时放行——客户的软件不能因为授权服务抖动而停摆。
+ * 连不上授权服务时不在这里拦：已付费用户有本地缓存可离线放行，由服务端判定。
  */
-import { consumeTrial } from "@editor/license/licenseApi";
+import { fetchStatus } from "@editor/license/licenseApi";
 
 export function useCreditCheck(operationType?: string, _endpoint?: string) {
   return {
     checkCredits: async (_runtimeEndpoint?: string): Promise<string | null> => {
-      const r = await consumeTrial(operationType ?? "");
-      if (!r) return null; // 连不上授权服务：放行
-      if (r.ok === false && !r.paid) {
+      const s = await fetchStatus();
+      if (!s || s.paid || s.degraded) {
+        return null;
+      }
+      if ((s.trial_left ?? 0) <= 0) {
         return "免费试用已结束，激活终身版后可继续使用";
       }
       return null;

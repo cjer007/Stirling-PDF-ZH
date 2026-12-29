@@ -28,7 +28,7 @@ export interface LicenseStatus {
   code?: string;
 }
 
-function getDeviceId(): string {
+export function getDeviceId(): string {
   try {
     let id = localStorage.getItem(DEVICE_KEY);
     if (!id || id.length < 16) {

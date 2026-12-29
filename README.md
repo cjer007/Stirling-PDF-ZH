@@ -9,7 +9,7 @@
 </p>
 
 <p align="center">
-  <a href="https://pdf.cjers.top/download/StirlingPDF-CN-Setup-3.4.0.exe">下载</a> ·
+  <a href="https://pdf.cjers.top/download/StirlingPDF-CN-Setup-3.4.1.exe">下载</a> ·
   <a href="https://app.cjers.top">在线试用</a> ·
   <a href="https://github.com/Stirling-Tools/Stirling-PDF">上游项目</a>
 </p>
@@ -73,7 +73,7 @@
 
 ## 下载安装（Windows）
 
-**国内直连下载（推荐）**：<https://pdf.cjers.top/download/StirlingPDF-CN-Setup-3.4.0.exe>
+**国内直连下载（推荐）**：<https://pdf.cjers.top/download/StirlingPDF-CN-Setup-3.4.1.exe>
 
 GitHub 备用：到 [Releases](https://github.com/cjer007/Stirling-PDF-ZH/releases/latest) 下载同名文件。
 
@@ -83,9 +83,16 @@ GitHub 备用：到 [Releases](https://github.com/cjer007/Stirling-PDF-ZH/releas
 - 装完桌面有快捷方式，首次运行进入中文配置向导
 - 装到 `%LOCALAPPDATA%\Programs\StirlingPDF`（用户目录，不需要管理员权限，因为 Stirling 要在程序目录写 `settings.yml` 和日志）
 
-安装包 SHA256：`0ec0fe27cfb5fa6c0283c81bff2889a8a78c97b708b6b2cb079710a5838f4ee9`
+安装包 SHA256：`acefb35af87aa12ca284fd8ccb360198033b138d29d3f99604238b3c525fd20a`
 
 在官网 <https://pdf.cjers.top> 也有下载入口。
+
+## 3.4.1 更新
+
+- 试用次数改为服务端强制扣减：请求进入 PDF 工具前由后端统一扣 1 次，绕开界面直接调 API 同样计数
+- 试用 5 次用完后返回 402，前端弹出激活窗口；授权服务不可达时试用用户被拦截，已付费用户可凭本地付费标记离线使用
+- 同一 IP 最多 5 台在线演示设备可获得新试用额度（`ONLINE_IP_DEVICE_LIMIT` 可调）
+- 授权拦截器透传授权服务返回的提示文案
 
 ## 快速开始
 

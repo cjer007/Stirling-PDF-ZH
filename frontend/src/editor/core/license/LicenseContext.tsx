@@ -1,8 +1,7 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 import {
   applyLicense,
-  consumeTrial,
   fetchStatus,
   redeemCode,
   type LicenseStatus,
@@ -32,7 +31,6 @@ export function LicenseProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<LicenseStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [paywallOpen, setPaywallOpen] = useState(false);
-  const inflight = useRef(false);
 
   const refresh = useCallback(async () => {
     const s = await fetchStatus();
@@ -48,6 +46,23 @@ export function LicenseProvider({ children }: { children: ReactNode }) {
     void refresh();
   }, [refresh]);
 
+  useEffect(() => {
+    // 服务端拦截（次数用完 / 授权服务不可达）时弹窗并刷新
+    const onBlocked = () => {
+      setPaywallOpen(true);
+      void refresh();
+    };
+    window.addEventListener("license:blocked", onBlocked);
+    // 扣减发生在服务端拦截器，徽标靠轮询跟上
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === "visible") void refresh();
+    }, 5000);
+    return () => {
+      window.removeEventListener("license:blocked", onBlocked);
+      window.clearInterval(timer);
+    };
+  }, [refresh]);
+
   const blocked = useMemo(() => {
     if (!status) return false;
     if (status.degraded) return false;
@@ -56,29 +71,20 @@ export function LicenseProvider({ children }: { children: ReactNode }) {
   }, [status]);
 
   const reserve = useCallback(
-    async (feature: string): Promise<boolean> => {
-      if (inflight.current) return true;
-      if (status?.paid) return true;
-      if (blocked) {
-        setPaywallOpen(true);
-        return false;
-      }
-      inflight.current = true;
-      try {
-        const r = await consumeTrial(feature);
-        // 连不上就放行：宁可少算一次，也不能让断网的客户用不了
-        if (!r) return true;
-        setStatus((prev) => ({ ...prev, ...r }));
-        if (r.ok === false && !r.paid) {
+    async (_feature: string): Promise<boolean> => {
+      // 扣减由服务端 LicenseGuardInterceptor 完成，这里只做状态判定
+      const s = await fetchStatus();
+      if (s) {
+        setStatus(s);
+        if (s.paid) return true;
+        if (!s.degraded && (s.trial_left ?? 0) <= 0) {
           setPaywallOpen(true);
           return false;
         }
-        return true;
-      } finally {
-        inflight.current = false;
       }
+      return true;
     },
-    [status, blocked],
+    [],
   );
 
   const redeem = useCallback(
