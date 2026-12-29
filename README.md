@@ -75,7 +75,7 @@
 
 **国内直连下载（推荐）**：<https://pdf.cjers.top/download/StirlingPDF-CN-Setup-3.4.1.exe>
 
-GitHub 备用：到 [Releases](https://github.com/cjer007/Stirling-PDF-ZH/releases/latest) 下载同名文件。
+版本发布说明：到 [Releases](https://github.com/cjer007/Stirling-PDF-ZH/releases/latest) 查看（安装包统一从官网下载）。
 
 也可以直接在线试用，不用下载：<https://pdf.cjers.top>（页面上「立即在线使用」）
 
